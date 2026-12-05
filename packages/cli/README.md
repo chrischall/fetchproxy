@@ -37,7 +37,7 @@ Each profile gets its own long-term identity, keyed by name: profile `opentable`
 The first time any verb connects under a given profile, the extension doesn't auto-trust it. `fpx` prints an 8-digit pair code to stderr:
 
 ```
-$ fpx health -p opentable
+$ fpx pair -p opentable
 fetchproxy pair code: 4829-1374 — approve in the ContextMint Bridge extension popup
 ```
 
@@ -77,7 +77,7 @@ Every verb takes `-p`/`--profile <name>` (except the `profile` subcommands thems
 | `fpx profile show <name>` | Print a profile's full JSON record. | `fpx profile show opentable` |
 | `fpx profile remove <name>` | Delete the profile and its identity file. | `fpx profile remove opentable` |
 | `fpx pair -p <name> [--domain <apex>] [--subdomain <label>]` | Force a pairing round-trip against one declared domain (defaults to the only one, if there's exactly one). `--subdomain` aims at the host your signed-in tab is actually on — the fetch tab-matcher is strict-prefix, so an apex-only profile won't match a `www.` tab. | `fpx pair -p opentable --subdomain www` |
-| `fpx health -p <name>` | Print the bridge's health snapshot (host/peer role, connection state). | `fpx health -p opentable` |
+| `fpx health -p <name>` | Print this process's bridge snapshot: configured port/host, server version, timeouts. It never dials the bridge, so it always reports `role: null` / `not_listening` and cannot see the extension, the pairing, or another process's bridge. Use `fpx pair` to test the bridge end to end. | `fpx health -p opentable` |
 | `fpx get <url> -p <name> [--json] [-H 'K: V']…` | GET a URL through the profile's tab. | `fpx get https://www.opentable.com/ -p opentable` |
 | `fpx get <url> -p <name> -o <file>` | Download the response **bytes** to a file (binary-safe; PDFs, office files, images). Fetched by the extension's background worker, so a CORS-less file host works; the final URL must be on the profile's domains; capped at 16 MiB. Needs a ContextMint Bridge with binary fetch. Also on `fpx request`. | `fpx get https://files.example.com/a.pdf -p files -o a.pdf` |
 | `fpx post-json <url> <body\|@file> -p <name> [--json] [-H 'K: V']…` | POST a JSON body (literal or `@file`); sets `Content-Type: application/json` unless overridden. | `fpx post-json https://www.opentable.com/dapi/fe/gql '{"operationName":"Autocomplete"}' -p opentable` |
@@ -179,3 +179,7 @@ fpx cookies oaid -p opentable | jq -r .oaid
 ```
 
 Because pairing is per-profile and persists across invocations, a skill can call `fpx` repeatedly across a session — once per tool call, even — without re-triggering the pair prompt after the first approval.
+
+### Shared setup reference for skills
+
+[`skill-reference/SETUP.md`](skill-reference/SETUP.md) is the canonical setup text for fpx skills: install, the ContextMint Bridge extension (Chrome / Safari), profile → declare → pair, exit codes, and what `fpx health` can and cannot see. It ships in this package (`node_modules/@fetchproxy/cli/skill-reference/SETUP.md`), so a skill copies it into its own `references/` at publish time and keeps only its service-specific lines in `SKILL.md`. `tests/skill-reference.test.ts` keeps its exit-code table in step with the CLI's `EXIT` constants.

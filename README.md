@@ -66,7 +66,7 @@ Download it from that repo's
 listings are coming), or build it from source — the bridge repo's README has
 the sideload steps.
 
-> In the Chrome Web Store (and in Safari, inside the ContextMint app) it's **ContextMint Bridge**; the protocol
+> In the Chrome Web Store and the App Store (for Safari) it's **ContextMint Bridge**; the protocol
 > and npm packages are **fetchproxy**. It works with ContextMint and with any
 > fetchproxy-based MCP or `fpx` running on your machine.
 
