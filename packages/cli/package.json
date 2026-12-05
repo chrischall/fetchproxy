@@ -15,7 +15,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "skill-reference"
   ],
   "scripts": {
     "build": "tsc -b"
