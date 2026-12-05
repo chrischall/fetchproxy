@@ -7,6 +7,7 @@ import { EXIT, type Io } from '../src/output.js';
 import { runHealth } from '../src/verbs/health.js';
 import { emptyProfile } from '../src/profiles.js';
 import type { VerbServer } from '../src/verbs/fetch.js';
+import { VERSION } from '../src/version.js';
 
 /**
  * `skill-reference/SETUP.md` is the ONE canonical fpx setup text that every fpx
@@ -49,6 +50,20 @@ describe('skill-reference/SETUP.md', () => {
     expect(text).toMatch(/8-digit/);
     expect(text).toMatch(/\b\d{4}-\d{4}\b/);
   });
+
+  it('says health shows the fpx version, not a @fetchproxy/server version', () => {
+    const text = readFileSync(FILE, 'utf8');
+    // bridgeHealth().serverVersion is the `version` label fpx passes in, which
+    // is its own CLI VERSION (pinned below), not the server package version.
+    expect(text).not.toMatch(/@fetchproxy\/server`? version/);
+    expect(text).toMatch(/`fpx` \(`@fetchproxy\/cli`\) version/);
+    expect(text).toMatch(/serverVersion/);
+  });
+
+  it('does not claim non-2xx handling for graphql/download that lives in the extension', () => {
+    const text = readFileSync(FILE, 'utf8');
+    expect(text).not.toMatch(/Every other verb exits `0` once the bridge round trip succeeds/);
+  });
 });
 
 /**
@@ -74,5 +89,21 @@ describe('fpx health makes no bridge round trip', () => {
     expect(server.bridgeHealth).toHaveBeenCalledTimes(1);
     expect((server as unknown as { connect: ReturnType<typeof vi.fn> }).connect).not.toHaveBeenCalled();
     expect(server.request).not.toHaveBeenCalled();
+  });
+
+  it('labels the snapshot with the fpx CLI VERSION', async () => {
+    const io: Io = { out: () => {}, err: () => {} };
+    let version: string | undefined;
+    const server = {
+      listen: vi.fn(async () => {}),
+      close: vi.fn(async () => {}),
+      request: vi.fn(),
+      bridgeHealth: vi.fn(() => ({})),
+    } as unknown as VerbServer;
+    await runHealth({ kind: 'health', profile: 'x' }, emptyProfile(['x.com']), io, (opts) => {
+      version = (opts as { version?: string }).version;
+      return server;
+    });
+    expect(version).toBe(VERSION);
   });
 });

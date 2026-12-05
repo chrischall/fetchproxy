@@ -23,13 +23,15 @@ Or run it without installing: `npx @fetchproxy/cli <verb> …`.
 half is the **ContextMint Bridge** extension. "fetchproxy" is the name of the
 protocol and the npm packages. You won't find it in a store under that name.
 
-- **Chrome:** install **ContextMint Bridge** from the Chrome Web Store.
-- **Safari (macOS):** install the **ContextMint Bridge** app from the App
-  Store. Open it once, then turn the extension on in Safari's Extensions
+- **Chrome:** the extension is **ContextMint Bridge**. Its Chrome Web Store
+  listing isn't public yet. Until it is, install a build from
+  <https://github.com/nullnet-app/contextmint-bridge/releases> (the bridge
+  repo's README has the sideload steps).
+- **Safari (macOS):** the **ContextMint Bridge** app, which will ship through
+  the App Store. Until that listing is public, use the same releases page.
+  Open the app once, then turn the extension on in Safari's Extensions
   settings and allow it on the sites the skill uses. The app tells you where
   that setting is and whether Safari has it on.
-- **Sideload / pre-release builds:**
-  <https://github.com/nullnet-app/contextmint-bridge/releases>.
 
 **Reload the extension after you update it.** Chrome keeps running the old
 bundle until you click Reload on `chrome://extensions`. If the bundle speaks
@@ -94,8 +96,11 @@ stdout carries data only. Pair codes, status lines and errors go to stderr.
 | `4` | `HTTP` | The site answered with a non-2xx status. stderr shows `HTTP <status> <url>`. |
 
 Only the fetch verbs (`get`, `post-json`, `request`) return `3` and `4`.
-Every other verb exits `0` once the bridge round trip succeeds, whatever
-status the site returned.
+The other verbs exit `0`, `1` or `2`. For `read`, `dom`, `session` and
+`capture`, `0` means the bridge round trip worked, whatever status the site
+returned. For `graphql` and `download`, the extension decides whether a
+non-2xx answer comes back as a result (`0`) or as an error (`2`), so check
+the output as well as the exit code.
 
 ## 5. What `fpx health` can and cannot tell you
 
@@ -108,8 +113,9 @@ extension are up and working.
 
 - **It can show:** the configured port and host (`37149` on `127.0.0.1`
   unless `FETCHPROXY_WS_PORT` / `FETCHPROXY_WS_HOST` change them), the
-  `@fetchproxy/server` version this `fpx` was built with, and the timeouts
-  in effect. In other words, it shows that `fpx` runs and that the
+  `fpx` (`@fetchproxy/cli`) version as `serverVersion` (the label `fpx`
+  sends to the extension, not the version of the `@fetchproxy/server`
+  package it runs on), and the timeouts in effect. In other words, it shows that `fpx` runs and that the
   profile exists.
 - **It cannot show:** whether the extension is connected, whether this
   profile is paired, whether a tab is open, or anything about another
