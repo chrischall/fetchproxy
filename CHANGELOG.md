@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.9.0](https://github.com/chrischall/fetchproxy/compare/v3.8.0...v3.9.0) (2026-12-05)
+
+
+### Features
+
+* **cli:** ship shared fpx skill setup reference ([#475](https://github.com/chrischall/fetchproxy/issues/475)) ([5c8d0d3](https://github.com/chrischall/fetchproxy/commit/5c8d0d3d74604f8d004f9d9e99c54a04291ef175))
+
+
+### Bug Fixes
+
+* **deps:** bump ws from 8.22.1 to 8.22.2 in the production-dependencies group ([#466](https://github.com/chrischall/fetchproxy/issues/466)) ([52ccb2e](https://github.com/chrischall/fetchproxy/commit/52ccb2e499ccab447b27de42170008594e84fa2c))
+* **deps:** bump ws from 8.23.0 to 8.23.1 in the production-dependencies group ([#474](https://github.com/chrischall/fetchproxy/issues/474)) ([380e428](https://github.com/chrischall/fetchproxy/commit/380e428ed76bc55e850fc6d82746a59e4f927b94))
+
 ## [3.8.0](https://github.com/chrischall/fetchproxy/compare/v3.7.0...v3.8.0) (2026-11-09)
 
 
