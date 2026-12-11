@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.9.1](https://github.com/chrischall/fetchproxy/compare/v3.9.0...v3.9.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** bump ws from 8.23.1 to 8.23.2 ([#478](https://github.com/chrischall/fetchproxy/issues/478)) ([bb8720e](https://github.com/chrischall/fetchproxy/commit/bb8720e377ef966acba87c6c68dc322c6855a6ca))
+
 ## [3.9.0](https://github.com/chrischall/fetchproxy/compare/v3.8.0...v3.9.0) (2026-12-05)
 
 
