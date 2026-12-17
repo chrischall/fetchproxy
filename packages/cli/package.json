@@ -37,6 +37,6 @@
   },
   "devDependencies": {
     "@fetchproxy/test-helpers": "^3.9.0",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   }
 }
