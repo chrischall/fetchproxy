@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.10.0](https://github.com/chrischall/fetchproxy/compare/v3.9.0...v3.10.0) (2026-12-18)
+
+
+### Features
+
+* **cli:** add --timeout and FPX_TIMEOUT_MS to the fpx fetch verbs ([#482](https://github.com/chrischall/fetchproxy/issues/482)) ([a137e37](https://github.com/chrischall/fetchproxy/commit/a137e373e6d47b4ec0db34d86bc5d4b1bbd86446))
+
+
+### Bug Fixes
+
+* **deps:** bump ws from 8.23.1 to 8.23.2 ([#478](https://github.com/chrischall/fetchproxy/issues/478)) ([bb8720e](https://github.com/chrischall/fetchproxy/commit/bb8720e377ef966acba87c6c68dc322c6855a6ca))
+* **server:** hang up on a browser that is dialling while the host shuts down ([#483](https://github.com/chrischall/fetchproxy/issues/483)) ([b3a2833](https://github.com/chrischall/fetchproxy/commit/b3a2833d09dffb67d320716418f5de580176151b))
+
 ## [3.9.0](https://github.com/chrischall/fetchproxy/compare/v3.8.0...v3.9.0) (2026-12-05)
 
 
