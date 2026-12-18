@@ -17,6 +17,7 @@ import { runGraphql } from './verbs/graphql.js';
 import { runWriteCookies } from './verbs/write-cookies.js';
 import { runHealth, runPair } from './verbs/health.js';
 import { runTrust } from './verbs/trust.js';
+import { resolveTimeout, type TimeoutSetting } from './timeout.js';
 import { VERSION } from './version.js';
 
 const USAGE = `fpx ${VERSION} — fetchproxy CLI: authenticated fetches through your signed-in browser tab
@@ -25,11 +26,11 @@ const USAGE = `fpx ${VERSION} — fetchproxy CLI: authenticated fetches through 
   fpx profile declare <name> [--cookie k]… [--local-storage k]… [--session-storage k]… [--capture-header name@host[/path]]… [--dom-selector handle=css]… [--dom-list-selector handle=item-css::field:sel[@attr],…[&max=N]]… [--allow-download] [--allow-cookie-write] [--allow-in-page] [--allow-capture-redirect] [--graphql-op handle=OperationName]…
   fpx profile list | show <name> | remove <name>
   fpx pair -p <name> [--domain <apex>] [--subdomain <label>]
-  fpx health -p <name>
+  fpx health -p <name> [--timeout <s>]
   fpx trust list | clear <server-name> | clear --all
-  fpx get <url> -p <name> [--json] [-H 'K: V']… [--via-tab <url>] [--in-page] [--no-credentials] [-o <file>]
-  fpx post-json <url> <body|@file> -p <name> [--json] [-H …]… [--via-tab <url>] [--in-page] [--no-credentials]
-  fpx request <url> -p <name> [-X METHOD] [-H …]… [-d body|@file] [--json] [--via-tab <url>] [--in-page] [--no-credentials] [-o <file>]
+  fpx get <url> -p <name> [--json] [-H 'K: V']… [--via-tab <url>] [--in-page] [--no-credentials] [--timeout <s>] [-o <file>]
+  fpx post-json <url> <body|@file> -p <name> [--json] [-H …]… [--via-tab <url>] [--in-page] [--no-credentials] [--timeout <s>]
+  fpx request <url> -p <name> [-X METHOD] [-H …]… [-d body|@file] [--json] [--via-tab <url>] [--in-page] [--no-credentials] [--timeout <s>] [-o <file>]
   fpx cookies|local-storage|session-storage|indexeddb [keys…] -p <name> [--storage-domain d] [--storage-subdomain s]
   fpx capture [header@host…] -p <name> [--capture-timeout <s>]
   fpx write-cookies <name=value|name=@file…> | --from-stdin -p <name> [--storage-domain d] [--storage-subdomain s]
@@ -38,7 +39,12 @@ const USAGE = `fpx ${VERSION} — fetchproxy CLI: authenticated fetches through 
   fpx session -p <name> [--storage-domain d] [--storage-subdomain s]
   fpx dom <name…> -p <name> [--storage-domain d] [--storage-subdomain s]
   fpx dom-list <name> -p <name> [--storage-domain d] [--storage-subdomain s]
-  fpx download <url> -p <name> [--filename f]
+  fpx download <url> -p <name> [--filename f] [--timeout <s>]
+
+--timeout is how many SECONDS get, post-json, request and download wait for the
+answer (default 30; 0 = no limit). FPX_TIMEOUT_MS sets it in the environment, in
+MILLISECONDS; the flag wins. The extension keeps fixed limits of its own that
+this cannot raise: 20 s with --in-page, 120 s with -o/--output.
 
 --via-tab picks which open tab relays the request. Default: a tab on the
 request's own host. Needed for API hosts that serve no page — e.g. fetch
@@ -69,6 +75,8 @@ export interface CliDeps {
    */
   trustDir?: string;
   makeServer?: VerbServerFactory;
+  /** Where `FPX_TIMEOUT_MS` is read from; `process.env` unless a test says otherwise. */
+  env?: Record<string, string | undefined>;
   bootstrapFn?: typeof bootstrap;
   readFile?: (p: string) => string;
   /** The whole of stdin, for `fpx write-cookies --from-stdin`. */
@@ -76,6 +84,14 @@ export interface CliDeps {
 }
 
 const uniqMerge = (base: string[], extra: string[]): string[] => [...new Set([...base, ...extra])];
+
+/** Fill in the environment's timeout where the flag did not set one. */
+function withTimeout<T extends { timeout?: TimeoutSetting }>(
+  cmd: T, env: Record<string, string | undefined> = process.env,
+): T {
+  const timeout = resolveTimeout(cmd.timeout, env);
+  return timeout === undefined ? cmd : { ...cmd, timeout };
+}
 
 export async function runCli(argv: string[], io: Io, deps: CliDeps = {}): Promise<number> {
   const home = deps.home ?? cliHome();
@@ -157,7 +173,7 @@ export async function runCli(argv: string[], io: Io, deps: CliDeps = {}): Promis
         return EXIT.OK;
       }
       case 'fetch':
-        return await runFetch(cmd, getProfile(cmd.profile, home), io, deps.makeServer);
+        return await runFetch(withTimeout(cmd, deps.env), getProfile(cmd.profile, home), io, deps.makeServer);
       case 'read':
         return await runRead(cmd, getProfile(cmd.profile, home), io, deps.makeServer);
       case 'session':
@@ -175,9 +191,9 @@ export async function runCli(argv: string[], io: Io, deps: CliDeps = {}): Promis
       case 'write-cookies':
         return await runWriteCookies(cmd, getProfile(cmd.profile, home), io, deps.makeServer);
       case 'download':
-        return await runDownload(cmd, getProfile(cmd.profile, home), io, deps.makeServer);
+        return await runDownload(withTimeout(cmd, deps.env), getProfile(cmd.profile, home), io, deps.makeServer);
       case 'health':
-        return await runHealth(cmd, getProfile(cmd.profile, home), io, deps.makeServer);
+        return await runHealth(withTimeout(cmd, deps.env), getProfile(cmd.profile, home), io, deps.makeServer);
       case 'trust':
         return await runTrust(cmd, io, deps.trustDir ?? deps.identityDir);
       case 'pair':

@@ -7,6 +7,7 @@ import type {
   GraphqlOpDeclaration,
 } from '@fetchproxy/protocol';
 import { UsageError } from './output.js';
+import { parseTimeoutFlag, type TimeoutSetting } from './timeout.js';
 
 export type Bucket = 'cookies' | 'localStorage' | 'sessionStorage' | 'indexedDb';
 
@@ -23,14 +24,16 @@ export type Command =
       download: boolean; cookieWrite: boolean;
       inPage: boolean; captureRedirect: boolean; graphqlOps: GraphqlOpDeclaration[] }
   | { kind: 'pair'; profile: string; domain?: string; subdomain?: string }
-  | { kind: 'health'; profile: string }
+  | { kind: 'health'; profile: string; timeout?: TimeoutSetting }
   | { kind: 'trust'; action: 'list'; json: boolean }
   | { kind: 'trust'; action: 'clear'; serverName?: string; all?: boolean }
   | { kind: 'fetch'; profile: string; method: string; url: string;
       headers: Record<string, string>; body?: string; json: boolean; viaTab?: string;
       inPage: boolean; noCredentials: boolean;
       /** #460: write the response BYTES here (binary-safe) instead of printing text. */
-      output?: string }
+      output?: string;
+      /** `--timeout`, or `FPX_TIMEOUT_MS` once `runCli` has resolved it. */
+      timeout?: TimeoutSetting }
   | { kind: 'read'; profile: string; bucket: Bucket; keys: string[];
       storageDomain?: string; storageSubdomain?: string }
   | { kind: 'session'; profile: string; storageDomain?: string; storageSubdomain?: string }
@@ -38,7 +41,8 @@ export type Command =
       storageDomain?: string; storageSubdomain?: string }
   | { kind: 'dom-list'; profile: string; name: string;
       storageDomain?: string; storageSubdomain?: string }
-  | { kind: 'download'; profile: string; url: string; filename?: string }
+  | { kind: 'download'; profile: string; url: string; filename?: string;
+      timeout?: TimeoutSetting }
   | { kind: 'capture'; profile: string; names: string[]; timeoutMs?: number }
   | {
       kind: 'write-cookies'; profile: string; cookies: Record<string, string>;
@@ -56,6 +60,9 @@ const READ_BUCKETS: Record<string, Bucket> = {
   'session-storage': 'sessionStorage',
   indexeddb: 'indexedDb',
 };
+
+/** The verbs `--timeout` governs; `health` only reports what they would use. */
+const TIMEOUT_VERBS = new Set(['get', 'post-json', 'request', 'download', 'health']);
 
 function parseHeaderFlag(raw: string): [string, string] {
   const colon = raw.indexOf(':');
@@ -396,6 +403,7 @@ export function parseCliArgs(
         output: { type: 'string', short: 'o' },
         // SECONDS on the command line, like every other timeout the CLI takes.
         'capture-timeout': { type: 'string' },
+        timeout: { type: 'string' },
         subdomain: { type: 'string' },
         help: { type: 'boolean', short: 'h', default: false },
         version: { type: 'boolean', short: 'v', default: false },
@@ -411,6 +419,18 @@ export function parseCliArgs(
   if (values.help || positionals[0] === 'help' || positionals.length === 0) return { kind: 'help' };
 
   const [cmd, ...rest] = positionals;
+  // Refused rather than ignored elsewhere: a limit that silently does nothing
+  // is only discovered by waiting for it.
+  if (values.timeout !== undefined && !TIMEOUT_VERBS.has(cmd!)) {
+    throw new UsageError(
+      `--timeout does not apply to fpx ${cmd}`,
+      cmd === 'capture' || cmd === 'capture-redirect'
+        ? 'use --capture-timeout <seconds>'
+        : `it applies to: ${[...TIMEOUT_VERBS].join(', ')}`,
+    );
+  }
+  const timeout = parseTimeoutFlag(values.timeout);
+  const timeoutField = timeout !== undefined ? { timeout } : {};
   const headers: Record<string, string> = {};
   for (const raw of values.header ?? []) {
     const [k, v] = parseHeaderFlag(raw);
@@ -459,7 +479,9 @@ export function parseCliArgs(
       subdomain: values.subdomain,
     };
   }
-  if (cmd === 'health') return { kind: 'health', profile: requireProfile(values.profile) };
+  if (cmd === 'health') {
+    return { kind: 'health', profile: requireProfile(values.profile), ...timeoutField };
+  }
   if (cmd === 'trust') {
     const sub = rest[0];
     if (sub === 'list' || sub === undefined) {
@@ -590,7 +612,7 @@ export function parseCliArgs(
     if (!url) throw new UsageError('fpx download requires a URL');
     return {
       kind: 'download', profile: requireProfile(values.profile), url,
-      filename: values.filename,
+      filename: values.filename, ...timeoutField,
     };
   }
 
@@ -614,7 +636,7 @@ export function parseCliArgs(
         json: values.json ?? false, viaTab: values['via-tab'],
         inPage: values['in-page'] ?? false,
         noCredentials: values['no-credentials'] ?? false,
-        ...(values.output !== undefined ? { output: values.output } : {}) };
+        ...(values.output !== undefined ? { output: values.output } : {}), ...timeoutField };
     }
     if (cmd === 'post-json') {
       const rawBody = rest[1];
@@ -633,14 +655,14 @@ export function parseCliArgs(
         json: values.json ?? false, viaTab: values['via-tab'],
         inPage: values['in-page'] ?? false,
         noCredentials: values['no-credentials'] ?? false,
-        ...(values.output !== undefined ? { output: values.output } : {}) };
+        ...(values.output !== undefined ? { output: values.output } : {}), ...timeoutField };
     }
     const body = values.data === undefined ? undefined : resolveBody(values.data, readFile);
     return { kind: 'fetch', profile, method: (values.method ?? 'GET').toUpperCase(), url,
       headers, body, json: values.json ?? false, viaTab: values['via-tab'],
       inPage: values['in-page'] ?? false,
       noCredentials: values['no-credentials'] ?? false,
-      ...(values.output !== undefined ? { output: values.output } : {}) };
+      ...(values.output !== undefined ? { output: values.output } : {}), ...timeoutField };
   }
 
   throw new UsageError(`unknown command ${JSON.stringify(cmd)}`, 'run: fpx --help');
