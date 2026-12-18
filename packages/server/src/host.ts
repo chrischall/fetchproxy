@@ -1490,6 +1490,12 @@ export async function startHost(opts: HostOpts): Promise<HostHandle> {
         // re-election after this host steps down (0.13.0+ peer re-host).
         wss.close(() => {
           opts.httpServer.close(() => resolve());
+          // #464: `close()` waits for connections still open, and with the
+          // upgrade handler gone nothing answers one that was dialling: an
+          // upgrade that landed during this shutdown would hang, keeping this
+          // promise pending and the browser's socket CONNECTING for minutes,
+          // in which it does not dial whoever takes the port next. Hang up.
+          opts.httpServer.closeAllConnections();
         });
       }),
     sendOwnInner: async (inner) => {
