@@ -49,6 +49,7 @@ export async function runHealth(
   const server = makeServer({
     ...serverOptsFor(cmd.profile, profile, VERSION),
     onPairCode: pairCodePrinter(io),
+    ...(cmd.timeout !== undefined ? { fetchTimeoutMs: cmd.timeout.ms } : {}),
   });
   try {
     await server.listen();

@@ -269,4 +269,38 @@ describe('keepAliveIntervalMs — server-side proactive keepalive (#67)', () => 
     expect(pingsAfter - pingsBefore).toBeLessThanOrEqual(1);
     await s.close();
   });
+
+  // A one-shot process (the `fpx` CLI) has no earlier activity, and a request
+  // that takes minutes has none until it ends: pings that start on completion
+  // never cover the wait itself, which is when the worker is idle.
+  it('pings while the FIRST request is still in flight, past keepAliveMaxIdleMs', async () => {
+    const s = new FetchproxyServer({
+      ...baseOpts,
+      fetchTimeoutMs: 0,
+      keepAliveIntervalMs: 20,
+      keepAliveMaxIdleMs: 50,
+    });
+    const host = installRecordingHost(s);
+    const pending = s.fetch({
+      url: 'https://example.com/slow',
+      method: 'GET',
+      tabUrl: 'https://example.com/',
+    });
+    await new Promise((r) => setTimeout(r, 200));
+    const early = pings(host).length;
+    expect(early).toBeGreaterThan(0);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(pings(host).length).toBeGreaterThan(early);
+    host.reply({
+      type: 'response', id: host.lastRequest()!.id, ok: true, op: 'fetch',
+      status: 200, url: 'https://example.com/slow', body: 'ok',
+    });
+    await pending;
+    // Settled: the idle gate applies again and the pings stop.
+    await new Promise((r) => setTimeout(r, 200));
+    const settled = pings(host).length;
+    await new Promise((r) => setTimeout(r, 100));
+    expect(pings(host).length).toBe(settled);
+    await s.close();
+  });
 });

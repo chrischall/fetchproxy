@@ -3,15 +3,31 @@ import {
   FetchproxyHintedError,
   FetchproxyProtocolVersionError,
   FetchproxySessionNotReadyError,
+  FetchproxyTimeoutError,
 } from '@fetchproxy/server';
 import { PROTOCOL_VERSION } from '@fetchproxy/protocol';
 import { EXIT, UsageError, type Io } from './output.js';
+import { TIMEOUT_ENV, type TimeoutSetting } from './timeout.js';
+
+/**
+ * The extension's own fixed limits on an `--in-page` fetch and on a binary
+ * (`-o`) one. They arrive as plain error text with nothing to raise on this
+ * side, and unrecognised they get the version-mismatch hint.
+ */
+const EXTENSION_LIMIT = /\b(?:in-page fetch bridge|binary fetch) timed out after (\d+)ms/;
 
 /**
  * Map a thrown bridge error to an exit code, printing one actionable
  * line to stderr. UsageErrors propagate — main() owns those.
+ *
+ * `fetchVerb` is passed by the verbs `--timeout` governs, so that only they
+ * answer a timeout by pointing at it.
  */
-export function mapBridgeError(err: unknown, io: Io): number {
+export function mapBridgeError(
+  err: unknown,
+  io: Io,
+  fetchVerb?: { timeout: TimeoutSetting | undefined },
+): number {
   if (err instanceof UsageError) throw err;
   if (err instanceof FetchproxySessionNotReadyError) {
     const code = (err as { pairCode?: string | null }).pairCode;
@@ -82,6 +98,24 @@ export function mapBridgeError(err: unknown, io: Io): number {
     );
     return EXIT.USAGE;
   }
+  const extensionLimit = EXTENSION_LIMIT.exec(msg);
+  if (extensionLimit) {
+    io.err(
+      `bridge error (timeout): ${msg} — that is ContextMint Bridge's own fixed ` +
+        `${Number(extensionLimit[1]) / 1000}s limit for this kind of request; --timeout cannot raise it.`,
+    );
+    return EXIT.BRIDGE;
+  }
+  // Ahead of the hinted branch: a download window the extension closed is a
+  // hinted error whose hint does not know that this CLI set the window.
+  if (kind === 'timeout' && fetchVerb) {
+    io.err(
+      `bridge error (timeout): ${msg} — ${limitUsed(err, fetchVerb.timeout)}raise it with ` +
+        `--timeout <seconds> (0 = no limit) or ${TIMEOUT_ENV}. If the site is not slow, ` +
+        'is a tab open on the declared domain and signed in?',
+    );
+    return EXIT.BRIDGE;
+  }
   // Some rejections know their own remedy — a widened scope needs a re-pair,
   // a missing tab needs a tab. Both arrive as `protocol` errors, so without
   // this they inherit the blanket version-mismatch hint below
@@ -111,6 +145,13 @@ export function mapBridgeError(err: unknown, io: Io): number {
   };
   io.err(`bridge error (${kind}): ${msg}${hints[kind] ? ` — ${hints[kind]}` : ''}`);
   return EXIT.BRIDGE;
+}
+
+/** `the limit was 30s (the default); `, or nothing when no limit of ours fired. */
+function limitUsed(err: unknown, setting: TimeoutSetting | undefined): string {
+  const ms = setting?.ms ?? (err instanceof FetchproxyTimeoutError ? err.timeoutMs : 0);
+  if (ms === 0) return '';
+  return `the limit was ${ms / 1000}s (${setting ? `from ${setting.from}` : 'the default'}); `;
 }
 
 function pairingPendingLine(code: string): string {

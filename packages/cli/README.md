@@ -77,11 +77,11 @@ Every verb takes `-p`/`--profile <name>` (except the `profile` subcommands thems
 | `fpx profile show <name>` | Print a profile's full JSON record. | `fpx profile show opentable` |
 | `fpx profile remove <name>` | Delete the profile and its identity file. | `fpx profile remove opentable` |
 | `fpx pair -p <name> [--domain <apex>] [--subdomain <label>]` | Force a pairing round-trip against one declared domain (defaults to the only one, if there's exactly one). `--subdomain` aims at the host your signed-in tab is actually on — the fetch tab-matcher is strict-prefix, so an apex-only profile won't match a `www.` tab. | `fpx pair -p opentable --subdomain www` |
-| `fpx health -p <name>` | Print this process's bridge snapshot: configured port/host, server version, timeouts. It never dials the bridge, so it always reports `role: null` / `not_listening` and cannot see the extension, the pairing, or another process's bridge. Use `fpx pair` to test the bridge end to end. | `fpx health -p opentable` |
-| `fpx get <url> -p <name> [--json] [-H 'K: V']…` | GET a URL through the profile's tab. | `fpx get https://www.opentable.com/ -p opentable` |
+| `fpx health -p <name> [--timeout <s>]` | Print this process's bridge snapshot: configured port/host, server version, and the timeouts in effect (`fetchTimeoutMs` is what `--timeout` / `FPX_TIMEOUT_MS` resolve to). It never dials the bridge, so it always reports `role: null` / `not_listening` and cannot see the extension, the pairing, or another process's bridge. Use `fpx pair` to test the bridge end to end. | `fpx health -p opentable` |
+| `fpx get <url> -p <name> [--json] [-H 'K: V']… [--timeout <s>]` | GET a URL through the profile's tab. | `fpx get https://www.opentable.com/ -p opentable` |
 | `fpx get <url> -p <name> -o <file>` | Download the response **bytes** to a file (binary-safe; PDFs, office files, images). Fetched by the extension's background worker, so a CORS-less file host works; the final URL must be on the profile's domains; capped at 16 MiB. Needs a ContextMint Bridge with binary fetch. Also on `fpx request`. | `fpx get https://files.example.com/a.pdf -p files -o a.pdf` |
-| `fpx post-json <url> <body\|@file> -p <name> [--json] [-H 'K: V']…` | POST a JSON body (literal or `@file`); sets `Content-Type: application/json` unless overridden. | `fpx post-json https://www.opentable.com/dapi/fe/gql '{"operationName":"Autocomplete"}' -p opentable` |
-| `fpx request <url> -p <name> [-X METHOD] [-H 'K: V']… [-d body\|@file] [--json]` | Arbitrary method/headers/body. | `fpx request https://www.opentable.com/x -p opentable -X DELETE` |
+| `fpx post-json <url> <body\|@file> -p <name> [--json] [-H 'K: V']… [--timeout <s>]` | POST a JSON body (literal or `@file`); sets `Content-Type: application/json` unless overridden. | `fpx post-json https://www.opentable.com/dapi/fe/gql '{"operationName":"Autocomplete"}' -p opentable` |
+| `fpx request <url> -p <name> [-X METHOD] [-H 'K: V']… [-d body\|@file] [--json] [--timeout <s>]` | Arbitrary method/headers/body. | `fpx request https://www.opentable.com/x -p opentable -X DELETE` |
 | `fpx cookies [keys…] -p <name>` | Read declared cookies (all declared keys if none given). | `fpx cookies -p opentable` |
 | `fpx local-storage [keys…] -p <name>` | Read declared `localStorage` keys. | `fpx local-storage authToken -p opentable` |
 | `fpx session-storage [keys…] -p <name>` | Read declared `sessionStorage` keys. | `fpx session-storage csrfToken -p opentable` |
@@ -89,7 +89,7 @@ Every verb takes `-p`/`--profile <name>` (except the `profile` subcommands thems
 | `fpx session -p <name> [--storage-domain d] [--storage-subdomain s]` | Bootstrap-parity one-shot: pair (if needed), read every declared bucket, close, print the combined session JSON. | `fpx session -p opentable` |
 | `fpx dom <name…> -p <name> [--storage-domain d] [--storage-subdomain s]` | Read declared DOM selector values (all declared selectors if no names given). Requires `--dom-selector` declarations. | `fpx dom title -p opentable` |
 | `fpx dom-list <name> -p <name> [--storage-domain d] [--storage-subdomain s]` | Read a declared REPEATED DOM structure — `querySelectorAll(itemSelector)` plus a per-item field map, one row per matched element. Requires a `--dom-list-selector` declaration for `<name>`. | `fpx dom-list chatMessages -p teams` |
-| `fpx download <url> -p <name> [--filename f]` | Download a URL through the browser's own network stack (`chrome.downloads` — real cookies + TLS fingerprint); prints `{path, bytes, mime?, finalUrl?}` for the saved local file. Requires `--allow-download`. | `fpx download https://www.opentable.com/f.pdf -p opentable` |
+| `fpx download <url> -p <name> [--filename f] [--timeout <s>]` | Download a URL through the browser's own network stack (`chrome.downloads` — real cookies + TLS fingerprint); prints `{path, bytes, mime?, finalUrl?}` for the saved local file. Requires `--allow-download`. | `fpx download https://www.opentable.com/f.pdf -p opentable` |
 | `fpx capture [header@host[/path]…] -p <name> [--capture-timeout <s>]` | Snapshot declared request headers off the next matching request the PAGE makes (all declared captures if none named). Requires `--capture-header`. | `fpx capture authorization@api.resy.com -p resy` |
 | `fpx capture-redirect <host>[/path] -p <name> [--capture-timeout <s>]` | Report where the next matching request gets redirected to — the target a page-level fetch only ever sees as opaque. Requires `--allow-capture-redirect`. | `fpx capture-redirect api.resy.com/download -p resy` |
 | `fpx graphql <handle> -p <name> [--var k=v]… [--via-tab <url>]` | Run a declared GraphQL operation by handle, with typed variables. Requires `--graphql-op`. | `fpx graphql autocomplete -p opentable --var term=sushi` |
@@ -101,6 +101,18 @@ Every verb takes `-p`/`--profile <name>` (except the `profile` subcommands thems
 `--dom-selector <handle>=<css>` (on `profile declare`) declares a named DOM read: `<handle>` is the logical name `fpx dom` references, `<css>` is the `document.querySelector` CSS selector the extension reads (first match only, no page-JS execution). `--allow-download` grants the profile the `download` capability, letting `fpx download` save a declared-domain URL through the browser's own network stack.
 
 `--dom-list-selector <handle>=<item-css>::<field>:<selector>[@<attr>][,<field2>:...][&max=N]` (on `profile declare`) declares a named REPEATED DOM read: `<handle>` is the logical name `fpx dom-list` references, `<item-css>` is the `document.querySelectorAll` CSS selector matching each repeated item (may itself contain commas — everything before the first `::` is the item selector), and each `<field>:<selector>[@<attr>]` after `::` (comma-separated) names one output key resolved against each matched item (`<selector>` may be omitted — `field:` alone — to read the item element itself; `@<attr>` reads an attribute instead of `.value`/`.textContent`). `&max=N` (1-1000) caps the row count. This CLI syntax is a convenience for ad-hoc use — it cannot express a `,` or `@` inside a single field's own selector; an MCP declaring `domListSelectors` in code has no such limit.
+
+`--timeout <s>` (on `get`, `post-json`, `request` and `download`) is how long to wait for the answer, in SECONDS. The default is 30, and `0` means no limit. `FPX_TIMEOUT_MS` sets the same thing in the environment, in MILLISECONDS; the flag wins, and an invalid value in either is a usage error (exit `1`). It does not affect `capture` or `capture-redirect`.
+
+```sh
+fpx get https://www.example.com/reports/annual -p example --timeout 300
+FPX_TIMEOUT_MS=300000 fpx health -p example | jq .fetchTimeoutMs   # 300000
+```
+
+- With a limit of your own, a timed-out `GET` is not sent a second time. At the default, the bridge re-sends it once in case the browser was still waking up.
+- Giving up on a `get`, `post-json` or `request` does not cancel it: the page may still finish it. Check before you repeat a `POST`.
+- The extension has fixed limits that `--timeout` cannot raise: 20 seconds with `--in-page`, and 120 seconds with `-o`/`--output`. For a slow file, use `fpx download`.
+- The wait for the browser to connect and for you to approve a pair code is separate, and stays at 30 seconds.
 
 `--capture-timeout <s>` (on `capture` and `capture-redirect`) is how long to hold the window open, in SECONDS. The server waits out that window and then a little longer for the reply to reach it, so asking for more than 30 seconds now gets you what you asked for. It used to raise the transport deadline for the whole run to achieve that, which lengthened every other verb on the same invocation; the library derives it per verb instead.
 

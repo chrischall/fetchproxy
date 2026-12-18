@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { classifyBotWall, FetchproxyServer } from '@fetchproxy/server';
+import { classifyBotWall, FetchproxyServer, isRetrySafeOnTimeout } from '@fetchproxy/server';
 import type { Command } from '../args.js';
 import type { Profile } from '../profiles.js';
 import { serverOptsFor, type DerivedServerOpts } from '../server-opts.js';
@@ -47,7 +47,7 @@ export interface VerbServer {
   }): Promise<string[]>;
   readDom(o: { names: string[]; domain?: string; subdomain?: string }): Promise<Record<string, string>>;
   readDomList(o: { name: string; domain?: string; subdomain?: string }): Promise<Record<string, string>[]>;
-  download(o: { url: string; filename?: string }): Promise<{
+  download(o: { url: string; filename?: string; timeoutMs?: number }): Promise<{
     path: string; bytes: number; mime?: string; finalUrl?: string;
   }>;
   bridgeHealth(): unknown;
@@ -59,14 +59,16 @@ export type VerbServerFactory = (
     /**
      * The transport deadline every verb's reply wait is raced against.
      *
-     * Nothing in the CLI sets it since #237: the capture verbs used to, to buy
-     * a longer wait on one verb by lengthening all of them, and the server now
-     * derives that per verb from the window the call asked for. Kept on the
-     * factory's opts rather than on `DerivedServerOpts` because it is a
-     * transport-level deadline and not something derived from the profile —
-     * and kept at all so a caller with a genuinely slow bridge still has it.
+     * Set by the fetch verbs from `--timeout` / `FPX_TIMEOUT_MS`, and left out
+     * otherwise so the server keeps its own default. The capture verbs do not
+     * set it (#237): the server derives theirs from the window the call asked
+     * for. Kept on the factory's opts rather than on `DerivedServerOpts`
+     * because it is a transport-level deadline and not something derived from
+     * the profile.
      */
     fetchTimeoutMs?: number;
+    /** The server's wait before its one-shot re-send; `0` turns that off. */
+    bridgeReviveDelayMs?: number;
   },
 ) => VerbServer;
 
@@ -195,6 +197,13 @@ export async function runFetch(
   const server = makeServer({
     ...serverOptsFor(cmd.profile, profile, VERSION),
     onPairCode: pairCodePrinter(io),
+    ...(cmd.timeout !== undefined ? { fetchTimeoutMs: cmd.timeout.ms } : {}),
+    // After a timeout the server re-sends an idempotent request with the same
+    // deadline again. Harmless at the default, but a limit the user chose
+    // would be spent twice, and a slow endpoint asked twice.
+    ...(cmd.timeout !== undefined && cmd.timeout.ms > 0 && isRetrySafeOnTimeout(cmd.method)
+      ? { bridgeReviveDelayMs: 0 }
+      : {}),
   });
   try {
     await server.listen();
@@ -243,7 +252,7 @@ export async function runFetch(
     }
     return EXIT.OK;
   } catch (err) {
-    return mapBridgeError(err, io);
+    return mapBridgeError(err, io, { timeout: cmd.timeout });
   } finally {
     await server.close().catch(() => {});
   }

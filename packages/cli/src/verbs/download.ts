@@ -6,6 +6,7 @@ import { mapBridgeError } from '../bridge-errors.js';
 import {
   assertUrlOnProfile, defaultServerFactory, pairCodePrinter, type VerbServerFactory,
 } from './fetch.js';
+import { MAX_TIMER_MS } from '../timeout.js';
 import { VERSION } from '../version.js';
 
 export async function runDownload(
@@ -26,14 +27,22 @@ export async function runDownload(
   const server = makeServer({
     ...serverOptsFor(cmd.profile, profile, VERSION),
     onPairCode: pairCodePrinter(io),
+    ...(cmd.timeout !== undefined ? { fetchTimeoutMs: cmd.timeout.ms } : {}),
   });
   try {
     await server.listen();
-    const result = await server.download({ url: cmd.url, filename: cmd.filename });
+    const result = await server.download({
+      url: cmd.url,
+      filename: cmd.filename,
+      // The extension runs its own timer on a download (120 s unless told), so
+      // it has to hear the limit as well. The wire takes positive integers
+      // only, so "no limit" goes over as the longest timer there is.
+      ...(cmd.timeout !== undefined ? { timeoutMs: cmd.timeout.ms || MAX_TIMER_MS } : {}),
+    });
     printJson(io, result);
     return EXIT.OK;
   } catch (err) {
-    return mapBridgeError(err, io);
+    return mapBridgeError(err, io, { timeout: cmd.timeout });
   } finally {
     await server.close().catch(() => {});
   }
