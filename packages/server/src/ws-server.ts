@@ -428,9 +428,9 @@ export interface FetchproxyServerOpts {
   /**
    * Server-initiated keep-alive ping interval (ms). The bridge fires
    * a no-op `{ type: 'ping' }` inner frame to the extension every
-   * `keepAliveIntervalMs` while the MCP has been active (fetch /
-   * capture success or failure, or `markActive()`) within
-   * `keepAliveMaxIdleMs`. The extension responds with `pong`, which
+   * `keepAliveIntervalMs` while a request is in flight, and while the
+   * MCP has been active (fetch / capture success or failure, or
+   * `markActive()`) within `keepAliveMaxIdleMs`. The extension responds with `pong`, which
    * resets Chrome's MV3 service-worker idle timer (any frame in/out
    * resets it).
    *
@@ -2516,12 +2516,26 @@ export class FetchproxyServer {
     this.startKeepaliveIfIdle();
   }
 
+  /**
+   * Start the pings once a request is on its way, not only once it settles:
+   * the wait for a slow answer is exactly when the extension's worker has
+   * nothing else keeping it awake. Skipped if it settled (or the server
+   * closed) while the frame was being sent, so no timer outlives `close()`.
+   */
+  private keepAliveForRequest(inner: InnerFrame): void {
+    if (inner.type !== 'request' || this.closing || !this.isPendingId(inner.id)) return;
+    this.noteActivityForKeepalive();
+  }
+
   private startKeepaliveIfIdle(): void {
     if (this.keepAliveTimer !== null) return;
     const intervalMs = this.opts.keepAliveIntervalMs;
     if (intervalMs <= 0) return;
     this.keepAliveTimer = setInterval(() => {
       const now = Date.now();
+      // A request still waiting for its answer IS activity, however long it
+      // takes: letting the worker be evicted now would lose that answer.
+      if (this.allPendingIds().length > 0) this.lastActiveAt = now;
       if (
         this.lastActiveAt === null ||
         now - this.lastActiveAt > this.opts.keepAliveMaxIdleMs
@@ -2589,6 +2603,7 @@ export class FetchproxyServer {
       if (inner.type === 'request' && (opts.resendable ?? isResendableRequest(inner))) {
         this.noteResendable(inner);
       }
+      this.keepAliveForRequest(inner);
     } catch (err) {
       if ('id' in inner && typeof inner.id === 'number') {
         const { id } = inner;
@@ -4529,6 +4544,7 @@ export class FetchproxyServer {
     else if (this.peerHandle) await this.peerHandle.sendInner(inner);
     else throw new Error('no bridge handle after re-election');
     this.noteResendable(inner);
+    this.keepAliveForRequest(inner);
   }
 
   /**

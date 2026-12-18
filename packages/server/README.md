@@ -154,7 +154,8 @@ row). One variable has no option beside it:
   and the next call cold-started). Keeps the MV3 SW resident across
   activity bursts (a user opens a search, thinks for 30s, runs another
   tool). Pass `0` to disable. Pairs with `keepAliveMaxIdleMs` (default
-  5 min) so the pings self-quiesce on idle processes. (The extension
+  5 min) so the pings self-quiesce on idle processes; a request still in
+  flight counts as activity for as long as it runs. (The extension
   `chrome.alarms` backstop is clamped by Chrome to a 30s minimum
   period — it fires *at* the eviction edge, so the server ping is the
   real defense against a sub-30s race.)
