@@ -53,6 +53,16 @@ import { evaluateManagedExtensionTrust } from './extension-pins.js';
  */
 export const PEER_DIAL_TIMEOUT_MS = 5_000;
 
+/**
+ * How often a peer pings its host. A ping still unanswered when the next is
+ * due means the host is hung, so the peer hangs up, one to two intervals after
+ * the host stopped. A hung host (SIGSTOPped, or stuck in a loop) keeps its
+ * sockets open, so without this the peer saw no 'close', never re-elected, and
+ * timed out every request for as long as the host stayed hung. These are
+ * WebSocket pings, which `ws` answers by itself, so every released host does.
+ */
+export const HOST_PING_INTERVAL_MS = 10_000;
+
 export interface PeerOpts {
   host: string;
   /**
@@ -67,6 +77,11 @@ export interface PeerOpts {
    * {@link PEER_DIAL_TIMEOUT_MS}; `0` disables it.
    */
   dialTimeoutMs?: number;
+  /**
+   * How often to check that the host still answers, in ms. Defaults to
+   * {@link HOST_PING_INTERVAL_MS}; `0` disables it.
+   */
+  hostPingIntervalMs?: number;
   identity: Identity;
   mcpId: string;
   serverName: string;
@@ -227,6 +242,45 @@ function notSentError(): Error {
   );
 }
 
+/**
+ * Ping the host every `intervalMs` and terminate the socket when it stops
+ * answering (see {@link HOST_PING_INTERVAL_MS}). The 'close' that follows runs
+ * the owner's ordinary host-loss recovery.
+ */
+function hangUpOnSilentHost(ws: WebSocket, intervalMs: number): void {
+  if (intervalMs <= 0) return;
+  let answered = true;
+  let lastCheck = Date.now();
+  ws.on('pong', () => {
+    answered = true;
+  });
+  // Any frame is proof of life, and a busy host may owe us its pong for a while.
+  ws.on('message', () => {
+    answered = true;
+  });
+  const timer = setInterval(() => {
+    const now = Date.now();
+    // A late check means THIS process was the one not running (the laptop
+    // slept, or it was suspended): the pong may be waiting unread, so ask again.
+    const late = now - lastCheck > intervalMs * 1.5;
+    lastCheck = now;
+    if (ws.readyState !== WebSocket.OPEN) return;
+    if (!answered && !late) {
+      console.warn(
+        `[fetchproxy] peer: the bridge host has not answered a ping for ${intervalMs}ms; ` +
+          'hanging up to find or become another host',
+      );
+      ws.terminate();
+      return;
+    }
+    answered = false;
+    ws.ping();
+  }, intervalMs);
+  // Never the reason a one-shot process stays alive.
+  timer.unref();
+  ws.once('close', () => clearInterval(timer));
+}
+
 export async function startPeer(opts: PeerOpts): Promise<InternalPeerHandle> {
   // The same cap the host puts on what a peer sends it. Without it host→peer
   // sat at `ws`'s 100 MiB default: that much of this MCP's memory, allocated
@@ -284,6 +338,7 @@ export async function startPeer(opts: PeerOpts): Promise<InternalPeerHandle> {
   ws.on('error', (e) => {
     console.warn(`[fetchproxy] peer: socket error: ${String(e)}`);
   });
+  hangUpOnSilentHost(ws, opts.hostPingIntervalMs ?? HOST_PING_INTERVAL_MS);
 
   const generateSessionKeypair = opts.generateSessionKeypair ?? generateX25519;
 
