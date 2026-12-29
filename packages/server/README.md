@@ -191,6 +191,13 @@ row). One variable has no option beside it:
   fails with `request not sent … It is safe to retry` instead, since
   nothing reached the browser. Before this, every
   in-flight call on every peer failed with `extension disconnected`.
+- **When the host hangs.** A host that is suspended or stuck keeps its
+  sockets open, so each peer pings it every 10 seconds and hangs up when a
+  ping goes unanswered, which takes 10 to 20 seconds. From there it is the
+  same as the host exiting. While the hung process still holds the port no
+  peer can take over: requests fail within about 5 seconds with
+  `did not answer the WebSocket upgrade`, until that process resumes or is
+  stopped.
 
 ## API
 

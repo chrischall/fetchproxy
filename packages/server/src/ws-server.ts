@@ -4508,7 +4508,7 @@ export class FetchproxyServer {
     }
     this.resendable.clear();
     this.rejectAllPending(
-      'fetchproxy: the MCP process holding the bridge port exited while this request was in ' +
+      'fetchproxy: the MCP process holding the bridge port exited or stopped responding while this request was in ' +
         'flight. It was not re-sent because it may already have run in the browser — check ' +
         'before retrying.',
       new Set(toResend.keys()),
@@ -4517,7 +4517,7 @@ export class FetchproxyServer {
     const lost = (id: number, e: unknown): void =>
       this.rejectPendingId(
         id,
-        `fetchproxy: the bridge host exited and reconnecting failed: ${
+        `fetchproxy: the bridge host exited or stopped responding and reconnecting failed: ${
           e instanceof Error ? e.message : String(e)
         }`,
       );
