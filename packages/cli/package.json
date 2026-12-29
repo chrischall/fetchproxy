@@ -31,12 +31,12 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@fetchproxy/bootstrap": "^3.10.0",
-    "@fetchproxy/protocol": "^3.10.0",
-    "@fetchproxy/server": "^3.10.0"
+    "@fetchproxy/bootstrap": "^3.10.1",
+    "@fetchproxy/protocol": "^3.10.1",
+    "@fetchproxy/server": "^3.10.1"
   },
   "devDependencies": {
-    "@fetchproxy/test-helpers": "^3.10.0",
+    "@fetchproxy/test-helpers": "^3.10.1",
     "tsx": "^4.23.16"
   }
 }
