@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.10.1](https://github.com/chrischall/fetchproxy/compare/v3.10.0...v3.10.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **deps:** bump ws from 8.23.2 to 8.23.4 in the production-dependencies group ([#485](https://github.com/chrischall/fetchproxy/issues/485)) ([f1ca4e3](https://github.com/chrischall/fetchproxy/commit/f1ca4e3b27d4db6cde3599794f9663841f25c0cb))
+* **server:** recover when the bridge host hangs without closing its socket ([#487](https://github.com/chrischall/fetchproxy/issues/487)) ([93004cf](https://github.com/chrischall/fetchproxy/commit/93004cf73ba4f3561bc66182373f90f452375b2c))
+
 ## [3.10.0](https://github.com/chrischall/fetchproxy/compare/v3.9.0...v3.10.0) (2026-12-18)
 
 
